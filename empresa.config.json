@@ -1,0 +1,43 @@
+{
+  "demonstracao": true,
+  "avisoDemonstracao": "Prévia em avaliação: este site foi criado pela Alamar Corp como proposta para a clínica e ainda não é o canal oficial dela. Este documento é um modelo, que será revisado e completado com a clínica antes da publicação definitiva.",
+  "nomeFantasia": "Clínica de Estética Joice Ramos",
+  "razaoSocial": "Espaço Estética e Saúde Joice Ramos Ltda.",
+  "documento": { "tipo": "CNPJ", "numero": "29.000.773/0001-50" },
+  "endereco": { "rua": "Rua José de Matos, 185", "bairro": "Ponto Chic", "cidade": "Nova Iguaçu", "uf": "RJ", "cep": "26032-680", "pais": "BR" },
+  "telefone": "(21) 3792-1232",
+  "email": "",
+  "schemaTipo": "BeautySalon",
+  "horarios": [
+    { "dias": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "abre": "08:00", "fecha": "20:00" },
+    { "dias": ["Saturday"], "abre": "08:00", "fecha": "13:00" }
+  ],
+  "responsavelTecnico": { "exigido": true, "nome": "Drª Joice Ramos", "registro": "COREN 291160 e CRBM 49523" },
+  "avisosSetoriais": ["saude"],
+  "privacidade": {
+    "email": "",
+    "encarregado": "",
+    "pequenoPorte": null,
+    "vigencia": "",
+    "coletas": ["whatsapp"],
+    "hospedagem": { "nome": "GitHub Pages (GitHub, Inc.)", "pais": "Estados Unidos" },
+    "compartilhamentos": [],
+    "publicoInfantil": false,
+    "textoInfantil": ""
+  },
+  "acessibilidade": {
+    "recursosTestados": [
+      "Navegação completa por teclado, com foco visível",
+      "Textos e botões com contraste conferido",
+      "Conteúdo inteiro no HTML, lido por leitores de tela, sem depender da cena 3D",
+      "Versão sem animações pelo botão “Reduzir movimento”"
+    ],
+    "limitacoes": ["A cena 3D é decorativa e não tem descrição detalhada; o conteúdo equivalente está nos textos da página."],
+    "avaliadoEm": "29/12/2026"
+  },
+  "armazenamento": [
+    { "nome": "motion", "tipo": "localStorage", "categoria": "necessario", "finalidade": "Lembrar a escolha do botão Reduzir movimento.", "duracao": "Até você limpar os dados do navegador", "origem": "Este site" },
+    { "nome": "nivel-aparelho", "tipo": "sessionStorage", "categoria": "necessario", "finalidade": "Manter a versão leve quando o aparelho não aguenta a cena 3D.", "duracao": "Até fechar a aba", "origem": "Este site" }
+  ],
+  "comercioEletronico": false
+}

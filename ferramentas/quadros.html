@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset=utf-8><style>@font-face{font-family:Kalnia;src:url(/fontes/kalnia-112.woff2);font-weight:100 700}@font-face{font-family:Commissioner;src:url(/fontes/commissioner-flor.woff2);font-weight:100 900}html,body{margin:0;height:100%;overflow:hidden}#c{width:100vw;height:100vh;display:block}#f{position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#222;display:none}</style></head><body><canvas id=c></canvas><canvas id=f></canvas><script type=module>
+import {orcamentoDoAparelho} from '/src/nivel-aparelho.ts'; import {iniciar} from '/src/cena/iniciar.ts';
+const o=orcamentoDoAparelho(); try{ const c=await iniciar(document.getElementById('c'),o,'/'); window.c=c; c.fixar(0,3); window.ok=1;
+const cv=document.getElementById('c'), f=document.getElementById('f');
+window.folha=async(ts,cols=2,tempo=3)=>{ const k=innerWidth/cols, h=k*innerHeight/innerWidth, rows=Math.ceil(ts.length/cols); const d=2; f.width=innerWidth*d; f.height=rows*h*d; const x=f.getContext('2d'); f.style.display='block';
+ for(let i=0;i<ts.length;i++){ await new Promise(r=>{let n=0; c.fixar(ts[i],tempo+i*.01); c.aoQuadro(()=>{ if(++n===10){ x.drawImage(cv,(i%cols)*k*d,Math.floor(i/cols)*h*d,k*d,h*d); x.fillStyle='#fff'; x.font='22px sans-serif'; x.fillText('T '+ts[i],(i%cols)*k*d+10,Math.floor(i/cols)*h*d+28); c.aoQuadro(()=>{}); r(); } }); }); } return 'ok' };
+window.solo=()=>{f.style.display='none'};
+}catch(e){window.erro=String(e);console.error(e)}
+</script></body></html>

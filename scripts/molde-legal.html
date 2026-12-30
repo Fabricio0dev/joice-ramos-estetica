@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{titulo}} | {{empresa}}</title>
+    <meta name="description" content="{{descricao}}">
+    <meta name="theme-color" content="#ee6a30">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{titulo}} | {{empresa}}">
+    <meta property="og:description" content="{{descricao}}">
+    {{ogimage}}
+    {{icones}}
+    <style>
+      @font-face { font-family: Kalnia; src: url('../fontes/kalnia-112.woff2') format('woff2'); font-weight: 100 700; font-display: swap; }
+      @font-face { font-family: Commissioner; src: url('../fontes/commissioner-flor.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }
+      *, ::before, ::after { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; scrollbar-color: #c93a12 #f7f1ea; background: #f7f1ea; }
+      body { margin: 0; color: #2a0d10; font: 400 1.0625rem/1.65 Commissioner, system-ui, sans-serif; }
+      a { color: #8f2a0c; text-underline-offset: .2em; } a:focus-visible, .rolavel:focus-visible { outline: 3px solid #c93a12; outline-offset: 3px; border-radius: 4px; }
+      .pular { position: absolute; left: -999px; } .pular:focus { left: 1rem; top: 1rem; background: #2a0d10; color: #fff3e8; padding: .75rem 1rem; z-index: 3; }
+      .capa { position: relative; background: radial-gradient(90% 130% at 74% 40%, #ff9a5e, #e8561d); padding: 1.1rem clamp(1.15rem, 5vw, 4rem) 7.5rem; overflow: hidden; }
+      .capa > * { position: relative; z-index: 1; } .capa .volta { display: inline-flex; align-items: center; gap: .7rem; min-height: 3rem; color: #2a0d10; font: 600 1.2rem/1 Kalnia, Georgia, serif; text-decoration: none; } .volta svg { width: 2.6rem; height: 1.8rem; fill: #2a0d10; }
+      h1 { font: 500 clamp(2.2rem, 7vw, 5rem)/1.03 Kalnia, Georgia, serif; letter-spacing: -.022em; margin: clamp(2.5rem, 9vh, 6rem) 0 1rem; max-width: 14em; text-wrap: balance; } .resumo { font-size: 1.18rem; max-width: 46ch; margin: 0; }
+      .capa .flor { position: absolute; z-index: 0; right: -4vw; bottom: 1.5rem; width: min(46vw, 34rem); fill: #ff7a3c; opacity: .55; } .capa .agua { position: absolute; left: 0; bottom: -1px; width: 100%; height: 5rem; fill: #f7f1ea; }
+      main, footer { width: min(100% - 2.3rem, 50rem); margin-inline: auto; }
+      h2 { font: 500 clamp(1.4rem, 3.4vw, 1.95rem)/1.18 Kalnia, Georgia, serif; letter-spacing: -.012em; margin: 3rem 0 .75rem; text-wrap: balance; }
+      p, li, dd { max-width: 68ch; } li + li { margin-top: .35rem; } li::marker { color: #c93a12; }
+      dl { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; gap: .4rem 1.25rem; } dt { font-weight: 600; } dd { margin: 0; overflow-wrap: anywhere; }
+      .rolavel { overflow-x: auto; margin-block: 1.25rem; } table { border-collapse: collapse; min-width: 42rem; width: 100%; font-size: .96rem; line-height: 1.5; }
+      th, td { text-align: left; vertical-align: top; padding: .8rem .9rem .8rem 0; border-bottom: 1.5px solid #2a0d1026; } th { font-weight: 600; }
+      .pendente { background: #ffd9a8; color: #2a0d10; padding: .05em .4em; border-radius: .5rem .15rem .5rem .15rem; } .aviso { background: #2a0d10; color: #fff3e8; padding: 1.1rem 1.4rem; border-radius: 1.6rem .4rem 1.6rem .4rem; max-width: none; }
+      .botao { display: inline-block; padding: .9rem 1.5rem; border-radius: 1.6rem .4rem 1.6rem .4rem; background: #2a0d10; color: #fff3e8; text-decoration: none; }
+      footer { margin-top: 4rem; padding-block: 1.2rem 3rem; border-top: 1.5px solid #2a0d1026; } footer ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0 1.6rem; } footer a { display: inline-block; padding-block: .7rem; } footer li + li { margin: 0; } [aria-current] { font-weight: 600; text-decoration: none; }
+      @media (max-width: 34rem) { dl { grid-template-columns: 1fr; gap: 0; } dd { margin-bottom: .75rem; } }
+      @media print { .capa .flor, .agua, footer, .pular { display: none; } }
+    </style>
+  </head>
+  <body>
+    <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+    <header class="capa">
+      <a class="volta" href="../"><svg viewBox="0 0 100 68" aria-hidden="true"><path d="M9 33C13 48 25 57 45 61C36 48 24 38 9 33ZM29 17C25 33 30 47 47 59C44 41 39 27 29 17ZM50 8C39 21 36 36 50 57C64 36 61 21 50 8ZM71 17C75 33 70 47 53 59C56 41 61 27 71 17ZM91 33C87 48 75 57 55 61C64 48 76 38 91 33Z"/></svg>Voltar ao site</a>
+      <h1>{{titulo}}</h1>
+      <p class="resumo">{{descricao}}</p>
+      <svg class="flor" viewBox="0 0 100 68" aria-hidden="true"><path d="M9 33C13 48 25 57 45 61C36 48 24 38 9 33ZM29 17C25 33 30 47 47 59C44 41 39 27 29 17ZM50 8C39 21 36 36 50 57C64 36 61 21 50 8ZM71 17C75 33 70 47 53 59C56 41 61 27 71 17ZM91 33C87 48 75 57 55 61C64 48 76 38 91 33Z"/></svg>
+      <svg class="agua" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60C180 10 330 8 520 40S900 96 1090 52 1360 18 1440 34V91H0Z"/></svg>
+    </header>
+    <main id="conteudo">
+      {{demonstracao}}
+      {{conteudo}}
+    </main>
+    <footer><nav aria-label="Informações legais"><ul>{{navegacao}}</ul></nav></footer>
+  </body>
+</html>
