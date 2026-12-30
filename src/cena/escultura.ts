@@ -6,7 +6,10 @@ import { luz } from './petalas';
 export async function baixar(url: string): Promise<ArrayBuffer> {
   const r = await fetch(url);
   if (!r.ok || !r.body) throw new Error(`Modelo nao carregado: ${url} (${r.status})`);
-  return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  if (typeof DecompressionStream === 'function') return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  // iPhone com iOS 15 e navegadores antigos nao descompactam sozinhos.
+  const { gunzipSync } = await import('three/examples/jsm/libs/fflate.module.js');
+  return gunzipSync(new Uint8Array(await r.arrayBuffer())).slice().buffer;
 }
 
 export async function malha(url: string): Promise<T.BufferGeometry> {
@@ -41,7 +44,11 @@ export function marmore(escala = 1): T.ShaderMaterial {
       uniform vec3 uLuz,uAmbiente,uRebote; uniform vec4 uFoco; uniform float uEsc,uCorte,uTempo; varying vec3 vN,vP,vL; varying float vA; ${RUIDO}
       void main(){
         vec3 p=vL*uEsc; float borda=vL.y*uEsc-uCorte+.16*(fbm(p*3.2)-.5); if(borda>0.) discard;
+        #ifdef ECO
+        vec3 q=p*1.15+vec3(ruido(p*1.3),ruido(p*1.3+9.),ruido(p*1.3+21.))*1.3;
+        #else
         vec3 q=p*1.15+vec3(fbm(p*1.3),fbm(p*1.3+9.),fbm(p*1.3+21.))*1.5;
+        #endif
         float v1=abs(fbm(q*1.5+2.)-.5)*2., v2=abs(fbm(q*3.1+13.)-.5)*2.;
         float veio=smoothstep(.085,.0,v1), fino=smoothstep(.05,.0,v2)*.5;
         vec3 alb=mix(vec3(.93,.905,.885),vec3(.84,.815,.80),smoothstep(.35,.75,fbm(p*.9+4.)));

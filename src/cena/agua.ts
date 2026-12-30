@@ -5,6 +5,7 @@ import { RUIDO } from './glsl';
 
 export class PasseAgua {
   readonly alvo: T.WebGLRenderTarget;
+  readonly malha: T.Mesh;
   readonly u = {
     tCena: { value: null as T.Texture | null }, uAsp: { value: 1 }, uPx: { value: 1 / 900 }, uTempo: { value: 0 }, uLinha: { value: -1 }, uOnda: { value: 1 },
     uA0: { value: new T.Color() }, uB0: { value: new T.Color() }, uA1: { value: new T.Color() }, uB1: { value: new T.Color() }, uSobe: { value: 0 },
@@ -12,12 +13,12 @@ export class PasseAgua {
     uToques: { value: [0, 1, 2].map(() => new T.Vector4(0, 0, -99, 0)) }, uGrao: { value: 0.022 }, uVeu: { value: 0 }, uProf: { value: 0 }, uFundo: { value: 0 },
   };
   private cena = new T.Scene(); private cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); private n = 0;
-  constructor(amostras: number) {
-    this.alvo = new T.WebGLRenderTarget(4, 4, { samples: amostras, type: T.HalfFloatType, depthBuffer: true });
+  constructor(amostras: number, tipo: T.TextureDataType = T.HalfFloatType) {
+    this.alvo = new T.WebGLRenderTarget(4, 4, { samples: amostras, type: tipo, depthBuffer: true });
     this.u.tCena.value = this.alvo.texture;
     const tri = new T.BufferGeometry();
     tri.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-    const m = new T.Mesh(tri, new T.ShaderMaterial({
+    const m = this.malha = new T.Mesh(tri, new T.ShaderMaterial({
       uniforms: this.u, depthTest: false, depthWrite: false,
       vertexShader: 'varying vec2 vU; void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader: /* glsl */ `
@@ -28,7 +29,7 @@ export class PasseAgua {
           return o*uOnda;}
         void main(){
           vec2 uv=vU; float x=uv.x*uAsp;
-          for(int i=0;i<3;i++){float dt=uTempo-uToques[i].z; if(dt>0.&&dt<2.2){vec2 d=vec2(x,uv.y)-vec2(uToques[i].x*uAsp,uToques[i].y); float r=length(d); float an=exp(-pow((r-dt*.42)*15.,2.))*exp(-dt*2.1); uv+=normalize(d+1e-4)*an*.011*uToques[i].w;}}
+          for(int i=0;i<3;i++){float dt=uTempo-uToques[i].z; if(dt>0.&&dt<2.2){vec2 d=vec2(x,uv.y)-vec2(uToques[i].x*uAsp,uToques[i].y); float r=length(d); float an=exp(-q2((r-dt*.42)*15.))*exp(-dt*2.1); uv+=normalize(d+1e-4)*an*.011*uToques[i].w;}}
           vec2 h=(uv-uHalo.xy)*vec2(uAsp,1.); float hd=smoothstep(0.,uHalo.z,length(h));
           vec3 ceu=mix(uA0,uB0,hd);
           if(uSobe>.001){ float nv=uSobe*1.24-.12; float ond=.026*sin(x*5.+uTempo*1.4+uSobe*7.)+.013*sin(x*13.-uTempo*2.1); float d=uv.y-nv-ond*sin(3.1416*uSobe); 
@@ -42,7 +43,12 @@ export class PasseAgua {
             r.y=mix(r.y,linha+(r.y-linha)*.90,1.-uFundo);
             vec4 c=texture2D(tCena,r); 
             vec3 ag=mix(uF0,uF1,smoothstep(0.,.62,pr)); vec3 ag2=mix(uF0*mix(1.15,.42,uProf),uF1,smoothstep(-.05,1.05,(1.-uv.y)*.72+uProf*.42+.16*length((uv-vec2(.70,.9))*vec2(uAsp*.6,1.)))); ag=mix(ag,ag2,uFundo);
-            float lx=(uv.x-.5)*uAsp/(1.+pr*.9)+pr*.22; float raio=fbm(vec3(lx*5.5,uTempo*.07,2.))*.7+fbm(vec3(lx*15.,uTempo*.12,7.))*.3;
+            float lx=(uv.x-.5)*uAsp/(1.+pr*.9)+pr*.22; 
+            #ifdef ECO
+            float raio=fbm(vec3(lx*5.5,uTempo*.07,2.))*.75+ruido(vec3(lx*15.,uTempo*.12,7.))*.25;
+            #else
+            float raio=fbm(vec3(lx*5.5,uTempo*.07,2.))*.7+fbm(vec3(lx*15.,uTempo*.12,7.))*.3;
+            #endif
             ag+=uF0*vec3(1.35,1.,.9)*pow(clamp(raio*1.55-.42,0.,1.),2.)*exp(-pr*1.5)*(1.-uFundo)*1.1;
             if(uFundo>.01){ float an=(uv.x-.66)*uAsp/(1.32-uv.y); float fx=pow(clamp((fbm(vec3(an*4.2,uTempo*.05,3.))*.65+fbm(vec3(an*13.,uTempo*.08,8.))*.35)*1.9-.72,0.,1.),1.6); ag+=vec3(1.,.46,.20)*fx*exp(-an*an*.9)*smoothstep(-.35,1.,uv.y)*(1.-.62*uProf)*.42*uFundo; }
             vec3 cc=tom(c.rgb); float nevoa=.30*(1.-uFundo)+.10; cc=mix(cc,ag*c.a,nevoa); cor=ag*(1.-c.a)+cc*mix(vec3(1.),vec3(.98,.80,.74),1.-uFundo);
@@ -59,6 +65,8 @@ export class PasseAgua {
     m.frustumCulled = false; this.cena.add(m);
   }
   tamanho(w: number, h: number): void { this.alvo.setSize(w, h); this.u.uAsp.value = w / h; this.u.uPx.value = 1 / h; }
+  /** Suavizacao das bordas. Trocar recria o alvo; o programa continua o mesmo. */
+  amostras(n: number): void { if (this.alvo.samples === n) return; this.alvo.samples = n; this.alvo.dispose(); }
   tocar(x: number, y: number, forca = 1): void { this.u.uToques.value[this.n++ % 3].set(x, y, this.u.uTempo.value, forca); }
   /** Compila sem travar, no alvo em que sera desenhado: a tela. */
   async preparar(r: T.WebGLRenderer): Promise<void> { r.setRenderTarget(null); await r.compileAsync(this.cena, this.cam); }

@@ -35,12 +35,24 @@ npm run dev
 
 ## Versões da página
 
-O site escolhe sozinho entre a cena 3D (`alto` e `medio`) e a versão `leve`, com imagens da mesma história. Para testar, acrescente `?nivel=alto`, `?nivel=medio` ou `?nivel=leve` ao endereço. O botão "Reduzir movimento", no rodapé, desliga as animações.
+Todo aparelho recebe o 3D, a rolagem e as animações. O que muda é a nitidez:
+
+| Nível | Quem recebe | Como desenha |
+|---|---|---|
+| `alto` | computador bom | resolução cheia |
+| `medio` | celular e computador comuns | contas mais baratas, nitidez ajustada ao vivo |
+| `eco` | celular lento (até 4 GB, rede fraca, processador lento) | malhas mais leves e nitidez menor no começo |
+| `filme` | sem placa 3D, ou abaixo de 16 quadros por segundo | 203 quadros da própria cena, guiados pela rolagem |
+
+No Android, a cena roda num processo separado (`src/cena/trabalhador.ts`), para a rolagem nunca esperar o 3D. Antes de aparecer, ela mede a placa e já começa na nitidez certa.
+
+Testes: `?nivel=alto`, `medio`, `eco` ou `filme`. `?diagnostico` mostra um painel com quadros por segundo, útil num celular de verdade. `?placa=fraca` aceita desenho por software e `?processo=pagina` desliga o processo separado. O botão "Reduzir movimento", no rodapé, é o único que troca a cena por imagens paradas.
 
 ## Refazer as artes
 
 - Escultura e bailarina: `python ferramentas/escultura/exportar.py public/modelos` (precisa de `numpy`).
-- Imagens da versão leve: abra `/ferramentas/quadros.html` com `npm run dev` e grave com `node ferramentas/gravar-quadros.mjs <pasta>`.
+- Quadros parados (abertura e "Reduzir movimento"): abra `/ferramentas/quadros.html` com `npm run dev` e grave com `node ferramentas/gravar-quadros.mjs <pasta>`.
+- Filme da cena: com `npm run dev -- --port 5180` aberto, rode `node ferramentas/gravar-filme.mjs m` e depois `p`. Refaça sempre que a cena mudar.
 
 ## Licenças
 

@@ -90,8 +90,8 @@ export class Predio {
     bloco([x - l + 0.05, 0.31, z - 0.34], [x + l - 0.05, 0.42, z + 0.34], 0.03); bloco([x - l + 0.07, 0.40, z - 0.28], [x + l - 0.07, 0.54, z + 0.37], 0.06); bloco([x - l + 0.03, 0.42, z - 0.46], [x + l - 0.03, 1.0, z - 0.26], 0.085);
     for (const s of [-1, 1]) { bloco([x + s * l - 0.075, 0.30, z - 0.42], [x + s * l + 0.075, 0.72, z + 0.37], 0.07); for (const q of [-0.33, 0.3]) o.juntar(new T.CylinderGeometry(0.026, 0.015, 0.32, 10).translate(x + s * (l - 0.04), 0.16, z + q), LISO, pe); }
   }
-  texturas(aniso: number): void {
-    const tx = (w: number, h: number, f: (c: CanvasRenderingContext2D) => void) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; f(cv.getContext('2d')!); const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = aniso; return t; };
+  texturas(aniso: number, novaTela: () => HTMLCanvasElement): void {
+    const tx = (w: number, h: number, f: (c: CanvasRenderingContext2D) => void) => { const cv = novaTela(); cv.width = w; cv.height = h; f(cv.getContext('2d') as CanvasRenderingContext2D); const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = aniso; return t; };
     this.u.tPlaca.value = tx(1024, 240, (c) => { c.fillStyle = '#f7f4ef'; c.fillRect(0, 0, 1024, 240); const g = c.createLinearGradient(0, 30, 0, 210); g.addColorStop(0, '#f08a24'); g.addColorStop(1, '#7a3410'); desenharMarca(c, 34, 26, 250, g as unknown as string, 3.6); c.fillStyle = g; c.textBaseline = 'middle'; c.font = '560 98px Kalnia'; c.fillText('Estética e Saúde', 306, 112, 690); c.font = '520 34px Commissioner'; c.fillStyle = '#7a3410'; c.fillText('Joice Ramos', 310, 190); });
     this.u.tPainel.value = tx(1024, 984, (c) => { c.clearRect(0, 0, 1024, 984); desenharMarca(c, 322, 170, 380, '#ffffff', 4.4); c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.font = '540 88px Kalnia'; c.fillText('Estética e Saúde', 512, 500, 860); });
   }
@@ -147,8 +147,8 @@ void main(){
     if(t==10) c+=mix(vec3(0.),vec3(1.,.62,.32)*.34*uAcesa[6],logo)*(.5+.5*sin(p.x*2.6+p.y*1.7+uTempo*.6));
     if(t==5||t==11){ vec3 R=reflect(-V,n); float fr=.10+.60*pow(1.-clamp(dot(n,V),0.,1.),3.2); vec3 r=vec3(.30,.26,.23)*total;
       if(t==5&&R.z<0.){ float tt=(FUNDO+.05-p.z)/R.z; vec3 h=p+R*tt; float bl=.05+.10*tt*.35;
-        if(h.y<ALT){ vec3 w=vec3(.56,.40,.25)*(.35+.55*total); if(h.x<-2.25) w=vec3(.10,.22,.07)*(.4+.6*total); r=w; for(int i=0;i<3;i++) r+=vec3(1.,.82,.58)*uAcesa[i]*1.7*exp(-pow((h.x-uLa[i].x)/bl,2.)); }
-        else { vec3 g=p+R*((ALT-p.y)/R.y); r=vec3(.62,.57,.52)*(.3+.7*total); r+=vec3(1.,.84,.62)*1.8*(uAcesa[3]*exp(-pow((g.z+5.2)/.14,2.))*step(abs(g.x),2.5)+uAcesa[4]*exp(-pow((g.x+2.5)/.12,2.))*step(-5.2,g.z)+uAcesa[5]*exp(-pow((g.x-2.5)/.12,2.))*step(-5.2,g.z)); } }
+        if(h.y<ALT){ vec3 w=vec3(.56,.40,.25)*(.35+.55*total); if(h.x<-2.25) w=vec3(.10,.22,.07)*(.4+.6*total); r=w; for(int i=0;i<3;i++) r+=vec3(1.,.82,.58)*uAcesa[i]*1.7*exp(-q2((h.x-uLa[i].x)/bl)); }
+        else { vec3 g=p+R*((ALT-p.y)/R.y); r=vec3(.62,.57,.52)*(.3+.7*total); r+=vec3(1.,.84,.62)*1.8*(uAcesa[3]*exp(-q2((g.z+5.2)/.14))*step(abs(g.x),2.5)+uAcesa[4]*exp(-q2((g.x+2.5)/.12))*step(-5.2,g.z)+uAcesa[5]*exp(-q2((g.x-2.5)/.12))*step(-5.2,g.z)); } }
       c=mix(c,r,fr*ao); }
   }
   if(t==8){ al=1.-smoothstep(8.5,15.,length((p.xz-vec2(.8,1.))*vec2(1.,.80))); c*=al; }

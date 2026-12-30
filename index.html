@@ -25,7 +25,7 @@
   </head>
   <body>
     <a class="pular" href="#conteudo">Pular para o conteúdo</a>
-    <div class="ceu" aria-hidden="true"></div>
+    <div class="ceu" aria-hidden="true"><picture><source media="(max-aspect-ratio: 9/10)" srcset="%BASE_URL%quadros/0-m.webp"><img src="%BASE_URL%quadros/0.webp" alt="" width="1600" height="900" decoding="async"></picture></div>
     <canvas id="cena" aria-hidden="true"></canvas>
 
     <header class="topo" id="topo">
@@ -233,6 +233,11 @@
         <p class="previa">Espaço Estética e Saúde Joice Ramos Ltda., CNPJ 29.000.773/0001-50. Prévia de site criada pela Alamar Corp para avaliação da clínica. Ainda não é o site oficial.</p>
       </div>
     </footer>
+    <div class="aviso-mov" role="region" aria-label="Animações" hidden>
+      <p>Seu aparelho pediu menos animação.</p>
+      <button type="button" class="elo" data-mov="completo">Ver tudo</button>
+      <button type="button" class="fechar" data-mov="calmo" aria-label="Manter com menos animação">×</button>
+    </div>
     <a class="zap-fixo botao botao-sol" href="#agendar">Agendar</a>
     <script type="module" src="/src/main.ts"></script>
   </body>

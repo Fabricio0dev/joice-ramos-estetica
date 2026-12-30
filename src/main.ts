@@ -1,5 +1,6 @@
 // Entrada do site: tudo o que funciona sem 3D fica aqui, leve. A cena e a rolagem entram depois.
-import { carregarQuandoPuder, ceder, orcamentoDoAparelho } from './nivel-aparelho';
+import type { Controle } from './cena/iniciar';
+import { carregarQuandoPuder, ceder, lembrar, orcamentoDoAparelho } from './nivel-aparelho';
 import { estado } from './horario';
 
 const raiz = document.documentElement;
@@ -9,8 +10,11 @@ const orc = orcamentoDoAparelho();
 let salvo: string | null = null;
 try { salvo = localStorage.getItem('motion'); } catch { /* armazenamento bloqueado */ }
 const parado = salvo === 'reduzido';
-if (parado) { raiz.dataset.nivel = 'leve'; raiz.dataset.movimento = 'reduzido'; }
-const anima = !parado && orc.nivel !== 'leve';
+if (parado) { raiz.dataset.nivel = 'leve'; raiz.dataset.movimento = 'reduzido'; } else if (salvo === 'completo') raiz.dataset.movimento = 'completo';
+// O Android desliga as animacoes pelo sistema, muitas vezes so para o celular ficar mais rapido. O 3D aparece assim mesmo, mais calmo, e a pessoa escolhe.
+const calmo = !parado && salvo !== 'completo' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Toda pessoa recebe a versao animada, em qualquer aparelho. So o botao "Reduzir movimento" tira a animacao.
+const anima = !parado;
 if (anima) raiz.classList.add('animado');
 
 // ------------------------------------------------ horario vivo
@@ -84,12 +88,11 @@ for (const d of $$<HTMLDetailsElement>('.lista-duvidas details')) {
 }
 
 // ------------------------------------------------ reduzir movimento
-const mov = $<HTMLButtonElement>('button[data-movimento]');
-mov.setAttribute('aria-pressed', String(parado)); if (parado) mov.textContent = 'Movimento reduzido. Voltar ao normal';
-mov.addEventListener('click', () => {
-  try { if (parado) localStorage.removeItem('motion'); else localStorage.setItem('motion', 'reduzido'); } catch { /* armazenamento bloqueado */ }
-  location.reload();
-});
+const mov = $<HTMLButtonElement>('button[data-movimento]'), avisoMov = $('.aviso-mov');
+const escolherMov = (v: string | null) => { try { if (v) localStorage.setItem('motion', v); else localStorage.removeItem('motion'); } catch { /* armazenamento bloqueado */ } };
+mov.setAttribute('aria-pressed', String(parado)); if (parado) mov.textContent = 'Movimento reduzido. Voltar ao normal'; else if (calmo) mov.textContent = 'Ver com todas as animações';
+mov.addEventListener('click', () => { escolherMov(parado ? null : calmo ? 'completo' : 'reduzido'); location.reload(); });
+if (calmo && salvo !== 'calmo') { avisoMov.hidden = false; for (const b of $$<HTMLButtonElement>('button', avisoMov)) b.addEventListener('click', () => { escolherMov(b.dataset.mov!); if (b.dataset.mov === 'completo') location.reload(); else avisoMov.hidden = true; }); }
 
 // ------------------------------------------------ petalas na versao leve: puxar troca o texto
 const ol = $('[data-petalas]'), itens = $$('li', ol), contas = $$('.contas i');
@@ -105,13 +108,32 @@ if (!anima) $('[data-puxar]').addEventListener('click', () => { const i = Number
 if (anima) {
   const historia = ceder().then(() => import('./historia'));
   carregarQuandoPuder($('#inicio'), async () => {
-    const [{ ligar }, { iniciar }] = await Promise.all([historia, import('./cena/iniciar')]);
-    const c = await iniciar($<HTMLCanvasElement>('#cena'), orc, import.meta.env.BASE_URL);
-    c.aberturaInicial(st.abertura); ligar(c); raiz.classList.add('cena-pronta');
-    if (import.meta.env.DEV) Object.assign(window, { c });
+    const { ligar } = await historia, base = import.meta.env.BASE_URL;
+    let dona: Controle | null = null, trocando = false; const agora: { alvo: number; calmo: boolean; pausada: boolean } = { alvo: 0, calmo: false, pausada: false };
+    // A historia fala sempre com o mesmo controle. Por tras dele pode estar a cena ao vivo ou o filme dela.
+    const c = new Proxy({} as Controle, { get: (_, nome: keyof Controle) => (...args: unknown[]) => {
+      if (nome === 'alvo') agora.alvo = args[0] as number; if (nome === 'calmo') agora.calmo = true; if (nome === 'pausar') agora.pausada = args[0] as boolean;
+      return (dona?.[nome] as ((...a: unknown[]) => void) | undefined)?.(...args);
+    } });
+    const filme = async (motivo: string) => {
+      if (trocando) return; trocando = true; console.info(`Cena em filme: ${motivo}.`); lembrar({ nivel: 'filme' }); raiz.dataset.nivel = 'filme';
+      const velho = $<HTMLCanvasElement>('#cena'), novo = velho.cloneNode() as HTMLCanvasElement; novo.classList.add('por-cima'); velho.after(novo);
+      const { abrirFilme } = await import('./filme'), f = await abrirFilme(novo, base); f.alvo(agora.alvo); if (agora.calmo) f.calmo(); f.pausar(agora.pausada);
+      const antes = dona; dona = f; raiz.classList.add('cena-pronta'); novo.classList.remove('por-cima'); setTimeout(() => { antes?.parar(); velho.remove(); }, 1200);
+    };
+    if (orc.nivel === 'filme') await filme('sem placa 3D');
+    else {
+      const { abrirCena } = await import('./cena/ponte');
+      try {
+        dona = await abrirCena($<HTMLCanvasElement>('#cena'), orc, base, (tipo, v) => {
+          if (tipo === 'degrau') lembrar({ nivel: orc.nivel, escala: v as number }); else if (tipo === 'medida') void import('./diagnostico').then((d) => d.mostrar(orc.nivel, v));
+          else if (tipo === 'caiu') void filme('a placa parou de responder'); else if (tipo === 'fraco') void filme('a placa nao acompanha');
+        });
+        c.aberturaInicial(st.abertura);
+      } catch (e) { await filme((e as Error).message); }
+    }
+    ligar(c); raiz.classList.add('cena-pronta');
+    if (import.meta.env.DEV) Object.assign(window, { c, filme });
   });
   historia.then(({ coreografar }) => coreografar(mostrarPetala));
-} else {
-  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('visto'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' });
-  $$('.ato').forEach((a) => io.observe(a));
 }

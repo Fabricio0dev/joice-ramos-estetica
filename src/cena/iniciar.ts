@@ -1,7 +1,8 @@
 import * as T from 'three';
-import { ceder, gpuServe, vigiarFluidez, type Orcamento } from '../nivel-aparelho';
+import { ceder, custoEm, degrauPara, gpuServe, maestro, type Maestro, type Orcamento } from '../nivel-aparelho';
 import { PasseAgua } from './agua';
 import { Carpas } from './carpas';
+import { economizar } from './economia';
 import { baixar, malha, marmore } from './escultura';
 import { RUIDO } from './glsl';
 import { Enxame, folhagem, Lotus, luz } from './petalas';
@@ -18,28 +19,62 @@ export interface Controle {
   pausar(v: boolean): void;
   aoQuadro(cb: (T: number) => void): void;
   fixar(T: number | null, tempo?: number): void;
-  /** Sem movimento proprio: so a rolagem mexe na cena. */
+  /** Movimento proprio devagar, para quem pediu menos animacao no aparelho. */
   calmo(): void;
+  tamanho(larg: number, alt: number): void;
+  oculto(v: boolean): void;
   parar(): void;
 }
 
-const v3 = () => new T.Vector3();
-const ocioso = () => new Promise<void>((ok) => ('requestIdleCallback' in window ? requestIdleCallback(() => ok(), { timeout: 700 }) : setTimeout(ok, 60)));
+/** O que a cena precisa saber da pagina. Ela pode rodar num trabalhador, onde nao existe `document`. */
+export interface Ambiente {
+  larg: number; alt: number; dpr: number; celular: boolean;
+  /** caiu: a placa parou de responder. fraco: nem no menor degrau ficou fluido. degrau: mudou a nitidez. medida: so com ?diagnostico. */
+  aviso(tipo: 'caiu' | 'fraco' | 'degrau' | 'medida' | 'completa', v?: unknown): void;
+  diagnostico?: boolean;
+  /** So para teste (?placa=fraca): aceita desenho por software, que imita uma placa muito lenta. */
+  placaFraca?: boolean;
+}
+/** Erro definitivo: tentar de novo nao adianta, este aparelho precisa do filme. */
+export const SEM_PLACA = 'sem-placa';
 
-export async function iniciar(canvas: HTMLCanvasElement, o: Orcamento, base: string): Promise<Controle> {
+type Tela2D = CanvasRenderingContext2D;
+const novaTela = (): HTMLCanvasElement => (typeof document === 'undefined' ? new OffscreenCanvas(4, 4) as unknown as HTMLCanvasElement : document.createElement('canvas'));
+const fontes = (): FontFaceSet => (typeof document === 'undefined' ? (globalThis as unknown as { fonts: FontFaceSet }).fonts : document.fonts);
+
+/** Alguns celulares nao desenham em 16 bits, ou desenham sem suavizacao. Pergunta antes, em vez de mostrar tela preta. */
+function escolherAlvo(gl: WebGL2RenderingContext): { tipo: T.TextureDataType; maxAmostras: number } {
+  const meio = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  const serve = (fmt: number) => { const a = gl.getInternalformatParameter(gl.RENDERBUFFER, fmt, gl.SAMPLES) as Int32Array | null; return a?.length ? Math.max(...a) : 0; };
+  if (meio) {
+    const t = gl.createTexture(), fb = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 4, 4, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null); gl.deleteFramebuffer(fb); gl.deleteTexture(t);
+    if (ok) return { tipo: T.HalfFloatType, maxAmostras: serve(gl.RGBA16F) };
+  }
+  return { tipo: T.UnsignedByteType, maxAmostras: serve(gl.RGBA8) };
+}
+
+const v3 = () => new T.Vector3();
+const ocioso = () => new Promise<void>((ok) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => ok(), { timeout: 700 }) : setTimeout(ok, 30)));
+
+export async function iniciar(canvas: HTMLCanvasElement, o: Orcamento, base: string, amb: Ambiente): Promise<Controle> {
   const r = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false });
-  if (!gpuServe(r.getContext())) { r.dispose(); throw new Error('Sem placa de video: fica a versao leve.'); }
+  const gl = r.getContext() as WebGL2RenderingContext;
+  if (!gpuServe(gl) && !amb.placaFraca) { r.dispose(); throw new Error(SEM_PLACA); }
   r.toneMapping = T.NoToneMapping; r.setClearColor(0x000000, 0); r.autoClear = true;
-  const forte = o.nivel === 'alto';
-  const celular = matchMedia('(max-width: 767px)').matches;
-  const dpr0 = Math.min(devicePixelRatio || 1, forte ? 1.75 : celular ? 1.5 : 1.25);
-  let fatorDpr = 1;
-  const passe = new PasseAgua(celular && !forte ? 2 : 4);
+  const forte = o.nivel === 'alto', eco = o.nivel === 'eco', { celular } = amb;
+  const { tipo, maxAmostras } = escolherAlvo(gl); r.resetState();
+  let degrau = o.inicio;
+  const amostras = () => Math.min(o.degraus[degrau].amostras, maxAmostras);
+  const passe = new PasseAgua(amostras(), tipo);
+  const poupar = (g: T.Object3D) => { if (o.economico) economizar(g); }; poupar(passe.malha);
   const cena = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, 0.1, 80);
   await ceder();
 
   // ---------------------------------------------------------------- lotus e agua
-  const lotus = new Lotus(celular ? [12, 22] : [16, 30]);
+  const lotus = new Lotus(eco ? [8, 16] : celular ? [12, 22] : [16, 30]);
   cena.add(lotus.grupo);
   const curva = new T.CatmullRomCurve3([[0, 0.12, 0], [0.05, -1.2, 0.02], [-0.18, -3.4, -0.1], [0.22, -5.8, 0.1], [0.05, -8.2, 0], [0.12, -10.1, -0.1]].map(([x, y, z]) => new T.Vector3(x, y, z)));
   const matVerde = new T.ShaderMaterial({
@@ -74,7 +109,7 @@ export async function iniciar(canvas: HTMLCanvasElement, o: Orcamento, base: str
     const c = new T.CatmullRomCurve3([new T.Vector3(x, 0, z), new T.Vector3(x * 0.92, -2.5, z), new T.Vector3(x * 0.6, -6, z * 0.6), new T.Vector3(x * 0.4, -10.3, 0)]); fundo.add(new T.Mesh(new T.TubeGeometry(c, 40, 0.032, 6), matVerde));
   }
   // Bolhas e poeira de luz
-  const nb = forte ? 170 : 110, pb = new Float32Array(nb * 4);
+  const nb = forte ? 170 : eco ? 70 : 110, pb = new Float32Array(nb * 4);
   for (let i = 0; i < nb; i++) pb.set([(Math.random() - 0.5) * 11, Math.random() * 12, (Math.random() - 0.6) * 7, i % 4 ? 0.012 + Math.random() * 0.02 : 0.05 + Math.random() * 0.07], i * 4);
   const gb = new T.InstancedBufferGeometry(); gb.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); gb.setAttribute('aB', new T.InstancedBufferAttribute(pb, 4)); gb.instanceCount = nb;
   const uB = { uTempo: { value: 0 }, uGrandes: { value: 1 } };
@@ -90,7 +125,7 @@ export async function iniciar(canvas: HTMLCanvasElement, o: Orcamento, base: str
     uniforms: uE, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
     vertexShader: 'varying vec3 vP; void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader: `uniform float uTempo,uAlfa; uniform vec3 uCor,uFlor; uniform vec4 uQueda; varying vec3 vP; ${RUIDO}
-      void main(){ vec2 p=vP.xz; float r=length(p); float o=sin(r*8.5-uTempo*1.5)*exp(-r*.42)*.5; float dq=length(p-uQueda.xy), dt=uTempo-uQueda.z; if(dt>0.) o+=1.5*sin((dq-dt*1.25)*13.)*exp(-pow((dq-dt*1.25)*1.8,2.))*exp(-dt*.85)*uQueda.w;
+      void main(){ vec2 p=vP.xz; float r=length(p); float o=sin(r*8.5-uTempo*1.5)*exp(-r*.42)*.5; float dq=length(p-uQueda.xy), dt=uTempo-uQueda.z; if(dt>0.) o+=1.5*sin((dq-dt*1.25)*13.)*exp(-q2((dq-dt*1.25)*1.8))*exp(-dt*.85)*uQueda.w;
         float nz=fbm(vec3(p*1.5+o*.12,uTempo*.14)); vec3 V=normalize(cameraPosition-vP);
         float refl=smoothstep(2.6,.35,r*(1.+.25*(nz-.5)+.12*o)); vec3 c=mix(uCor,uFlor,refl*.62); c+=vec3(1.)*(.11*o*exp(-r*.10)+.12*smoothstep(.56,.72,nz+o*.10)); c*=1.-.22*smoothstep(1.15,.25,r);
         float a=uAlfa*smoothstep(9.5,2.2,r); gl_FragColor=vec4(c*a,a*.96); }`,
@@ -106,10 +141,10 @@ export async function iniciar(canvas: HTMLCanvasElement, o: Orcamento, base: str
     fragmentShader: 'uniform sampler2D t; uniform float a; varying vec2 u; void main(){float m=texture2D(t,u).a*a; gl_FragColor=vec4(vec3(1.,.965,.93)*m,m);}',
   }));
   titulo.renderOrder = 5; cena.add(titulo);
-  const cv = document.createElement('canvas'), cx = cv.getContext('2d')!; let texTit: T.CanvasTexture | null = null, pesoTit = -1, altoTit = -1;
+  const cv = novaTela(), cx = cv.getContext('2d') as Tela2D; let texTit: T.CanvasTexture | null = null, pesoTit = -1, altoTit = -1;
   const desenharTitulo = (peso: number, alto: boolean) => {
     if (Math.abs(peso - pesoTit) < (celular && peso < 560 ? 75 : 6) && Number(alto) === altoTit) return; // cada troca de peso reenvia a textura
-    const W = celular ? 1024 : 2048, H = alto ? Math.round(W * 0.62) : Math.round(W * 0.20);
+    const W = eco ? 768 : celular ? 1024 : 2048, H = alto ? Math.round(W * 0.62) : Math.round(W * 0.20);
     if (cv.width !== W || cv.height !== H || !texTit) { cv.width = W; cv.height = H; texTit?.dispose(); texTit = new T.CanvasTexture(cv); texTit.anisotropy = 4; texTit.generateMipmaps = false; texTit.minFilter = T.LinearFilter; (titulo.material as T.ShaderMaterial).uniforms.t.value = texTit; }
     cx.clearRect(0, 0, W, H); cx.fillStyle = '#fff'; cx.textAlign = 'center'; cx.textBaseline = 'alphabetic';
     const linhas = alto ? ['Bem me', 'quero.'] : ['Bem me quero.']; const tam = alto ? W * 0.262 : W * 0.1275;
@@ -125,27 +160,28 @@ export async function iniciar(canvas: HTMLCanvasElement, o: Orcamento, base: str
   const resto = async () => {
     const [mr, mc, pt] = await Promise.all([malha(`${base}modelos/rosto.bin`), malha(`${base}modelos/corpo.bin`), baixar(`${base}modelos/petalas.bin`)]);
     await ceder(); gRosto.add(new T.Mesh(mr, rosto)); gCorpo.add(new T.Mesh(mc, corpo));
-    enxame = new Enxame(new Int16Array(pt), celular ? [4, 7] : [6, 9]); cena.add(enxame.malha); await ceder();
-    predio = new Predio(); predio.texturas(4); predio.grupo.visible = false; cena.add(predio.grupo); await ceder();
+    enxame = new Enxame(new Int16Array(pt), eco ? [2, 6] : celular ? [4, 7] : [6, 9]); cena.add(enxame.malha); await ceder();
+    predio = new Predio(); predio.texturas(4, novaTela); predio.grupo.visible = false; cena.add(predio.grupo); await ceder();
     // Compila tudo antes de aparecer, no mesmo alvo em que sera desenhado (o programa muda com o alvo), com as luzes do predio acesas.
-    predio.grupo.visible = gRosto.visible = gCorpo.visible = true;
+    poupar(cena); predio.grupo.visible = gRosto.visible = gCorpo.visible = true;
     for (const g of [gRosto, enxame.malha, predio.grupo]) { r.setRenderTarget(passe.alvo); const pronto = r.compileAsync(g, cam, cena); r.setRenderTarget(null); await pronto; await ceder(); }
     // Ensaio: um quadro escondido de cada ato envia malhas e texturas para a placa. O proximo quadro normal cobre este.
     for (const x of [4.5, 5.5, 6.6, 7.38, 8.2]) { await ocioso(); const g = Ts; Ts = x; aplicar(relogio); r.setRenderTarget(passe.alvo); r.render(cena, cam); Ts = g; aplicar(relogio); r.setRenderTarget(null); }
+    amb.aviso('completa');
   };
 
   // ---------------------------------------------------------------- estado e quadro
-  let alvo = 0, Ts = 0, fixo: number | null = null, tempoFixo: number | null = null, pausado = false, vivo = true, visivel = true, aberta0 = 0.4, veu = 0;
+  let alvo = 0, Ts = 0, fixo: number | null = null, tempoFixo: number | null = null, pausado = false, vivo = true, aberta0 = 0.4, veu = 0, mudou = false, oculta = false, caida = false;
   const pt = { x: 0, y: 0, sx: 0, sy: 0 }, focos = { rosto: new T.Vector4(), corpo: new T.Vector4() }, alvoFoco = { rosto: new T.Vector4(), corpo: new T.Vector4() };
-  let cbQuadro: ((T: number) => void) | null = null, larg = 1, alt = 1, alto = 0;
+  let cbQuadro: ((T: number) => void) | null = null, larg = amb.larg, alt = amb.alt, alto = 0;
   const cores = { base: new T.Color('#ffe6bf'), ponta: new T.Color('#f4631c'), folha: new T.Color('#6a2a16') };
   const coresPet = ['#f2641f', '#ff9350', '#f2641f', '#fff3e8', '#c2331c', '#ffd2b4'].map((c) => new T.Color(c)), basePet = ['#ffe0b8', '#ffe9cf', '#ffe0b8', '#ffffff', '#ff9a6a', '#fff6ee'].map((c) => new T.Color(c));
   const mA = new T.Matrix4(), mB = new T.Matrix4(), qA = new T.Quaternion(), qB = new T.Quaternion(), pA = v3(), pB = v3(), sA = v3(), sB = v3(), tmp = v3(), olho = v3(), inv = new T.Matrix4(), eul = new T.Euler();
   let ultimaQueda = -1;
 
   const tamanho = () => {
-    larg = canvas.clientWidth || innerWidth; alt = canvas.clientHeight || innerHeight; const d = dpr0 * fatorDpr;
-    r.setPixelRatio(d); r.setSize(larg, alt, false); passe.tamanho(Math.max(4, Math.round(larg * d)), Math.max(4, Math.round(alt * d)));
+    const d = o.degraus[degrau].escala;
+    passe.amostras(amostras()); r.setPixelRatio(d); r.setSize(larg, alt, false); passe.tamanho(Math.max(4, Math.round(larg * d)), Math.max(4, Math.round(alt * d)));
     const a = larg / alt; alto = 1 - lin(0.72, 1.15, a); cam.aspect = a; cam.fov = mix(30, 44, alto); if (a > 0.7 && a < 1.35) cam.fov = mix(cam.fov, 38, 0.5);
     if (pesoTit > 0) { const p = pesoTit; pesoTit = -1; desenharTitulo(p, alto > 0.5); }
   };
@@ -233,39 +269,59 @@ export async function iniciar(canvas: HTMLCanvasElement, o: Orcamento, base: str
   }
   const tmp2 = new T.Color();
 
-  const vigia = vigiarFluidez((passo) => {
-    if (passo === 'leve') { fatorDpr = 0.55; tamanho(); return; }
-    fatorDpr = passo; tamanho();
-  });
-  const gpu = import.meta.env.DEV ? cronometro(r.getContext() as WebGL2RenderingContext) : null; if (gpu) Object.assign(window, { gpu: gpu.m, r3: r, passe, titulo, giro });
-  let antes = 0, relogio = 0, entrada = 0;
+  // A troca de tamanho espera o proximo quadro: mexer agora apagaria o que acabou de ser desenhado.
+  let mediaMs = 0;
+  let vigia: Maestro; const reger = () => maestro({ ...o, inicio: degrau }, (i) => { degrau = i; mudou = true; amb.aviso('degrau', o.degraus[i].escala); }, () => amb.aviso('fraco'), (ms) => { mediaMs = ms; });
+  const gpu = import.meta.env.DEV ? cronometro(r.getContext() as WebGL2RenderingContext) : null; if (gpu) Object.assign(globalThis, { gpu: gpu.m, r3: r, passe, titulo, giro, forcar: (k: number, so = 0) => { const p = new Uint8Array(4), t0 = performance.now(); for (let i = 0; i < k; i++) { r.setRenderTarget(passe.alvo); if (so !== 2) r.render(cena, cam); if (so !== 1) passe.desenhar(r); } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); return (performance.now() - t0) / k; } });
+  let antes = 0, relogio = 0, entrada = 0, medida = 0, ritmo = 1, comeco = 0;
   const quadro = (agora: number) => {
     if (!vivo) return; requestAnimationFrame(quadro);
-    if (pausado || !visivel || document.hidden) { antes = 0; vigia.pausar(); return; }
-    const dt = antes ? Math.min(0.05, (agora - antes) / 1000) : 0.016; antes = agora; relogio += dt;
+    if (pausado || oculta || caida) { antes = 0; vigia.pausar(); return; }
+    if (antes && agora - antes < o.intervalo) return;
+    if (mudou) { mudou = false; tamanho(); }
+    const dt = antes ? Math.min(0.05, (agora - antes) / 1000) : 0.016; antes = agora; relogio += dt * ritmo;
     const x = fixo ?? alvo;
     if (fixo !== null) { Ts = x; veu = 0; }
     else if (Math.abs(x - Ts) > 1.15) { veu = Math.min(1, veu + dt * 7); if (veu >= 1) Ts = x - Math.sign(x - Ts) * 0.12; } // salto pelo menu: um mergulho rapido de cor
     else { Ts += (x - Ts) * (1 - Math.exp(-dt * 7.5)); veu = Math.max(0, veu - dt * 2.6); }
     if (Ts < 1.05) { entrada = Math.min(1, entrada + dt / 1.5); const e = 1 - Math.pow(1 - entrada, 3); desenharTitulo(fixo !== null ? 560 : mix(100, 560, e), alto > 0.5); }
     const c0 = performance.now(); aplicar(tempoFixo ?? relogio); const c1 = performance.now(); gpu?.a('cena'); r.setRenderTarget(passe.alvo); r.render(cena, cam); gpu?.f(); gpu?.a('agua'); passe.desenhar(r); gpu?.f(); if (gpu) { gpu.m.js = [c1 - c0, performance.now() - c1]; } cbQuadro?.(Ts);
-    if (relogio > 3) vigia.quadro(agora);
+    comeco ||= agora; if (agora - comeco > 1600) vigia.quadro(agora);
+    if (amb.diagnostico && agora - medida > 500) { medida = agora; amb.aviso('medida', { ms: mediaMs, escala: +r.getPixelRatio().toFixed(2), amostras: amostras(), tela: `${canvas.width}x${canvas.height}`, T: +Ts.toFixed(2), tri: r.info.render.triangles, placa: placa(gl), alvo: tipo === T.HalfFloatType ? '16 bits' : '8 bits' }); }
   };
 
-  await Promise.all([document.fonts.load('560 80px Kalnia', 'Bem me quero.'), document.fonts.load('100 80px Kalnia', 'Bem')]);
+  await Promise.all([fontes().load('560 80px Kalnia', 'Bem me quero.'), fontes().load('100 80px Kalnia', 'Bem')]).catch(() => { /* sem a fonte, vale a do sistema */ });
+  poupar(cena);
   tamanho(); desenharTitulo(100, alto > 0.5); await ceder(); aplicar(); r.setRenderTarget(passe.alvo); const pronto = r.compileAsync(cena, cam); await passe.preparar(r); await pronto; await ceder();
-  const ro = new ResizeObserver(tamanho); ro.observe(canvas);
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); vivo = false; document.documentElement.classList.remove('cena-pronta'); document.documentElement.dataset.nivel = 'leve'; });
+  // Celular com pouca memoria derruba a placa quando troca de aplicativo. O Three.js recria tudo na volta; se ela nao vier, o filme assume.
+  let espera: ReturnType<typeof setTimeout> | undefined;
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); caida = true; espera = setTimeout(() => { vivo = false; amb.aviso('caiu'); }, 4000); });
+  canvas.addEventListener('webglcontextrestored', () => { clearTimeout(espera); caida = false; pesoTit = Math.max(pesoTit, 1); mudou = true; });
+  // Prova real: desenha um quadro e olha os pontos. Tela preta ou transparente num ceu laranja quer dizer placa com defeito.
+  r.setRenderTarget(passe.alvo); r.render(cena, cam); passe.desenhar(r);
+  const px = new Uint8Array(4); let vivos = 0;
+  for (const [x, y] of [[0.5, 0.94], [0.1, 0.8], [0.9, 0.8], [0.5, 0.75]]) { gl.readPixels(Math.floor(canvas.width * x), Math.floor(canvas.height * y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (px[0] + px[1] + px[2] > 40) vivos++; }
+  if (vivos < 2) { r.dispose(); throw new Error(SEM_PLACA); }
+  // Ainda escondida, a cena mede a propria placa e ja comeca na nitidez que ela aguenta. O primeiro quadro (acima) nao conta: ele prepara os programas.
+  if (o.economico) {
+    const t0 = performance.now(); let k = 0; do { r.setRenderTarget(passe.alvo); r.render(cena, cam); passe.desenhar(r); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); k++; } while (k < 4 && performance.now() - t0 < 160);
+    const ms = (performance.now() - t0) / k, cabe = degrauPara(o, degrau, ms, eco ? 17 : 12);
+    if (custoEm(o, degrau, ms, o.degraus.length - 1) > 55) { r.dispose(); throw new Error(SEM_PLACA); }
+    if (cabe > degrau) { degrau = cabe; tamanho(); amb.aviso('degrau', o.degraus[degrau].escala); }
+  }
+  vigia = reger();
   requestAnimationFrame(quadro);
   resto().catch((e) => console.warn('Parte da cena nao carregou.', e));
 
   return {
     alvo: (x) => { alvo = x; }, ponteiro: (x, y) => { pt.x = x; pt.y = y; }, tocar: (x, y) => passe.tocar(x, y), aberturaInicial: (v) => { aberta0 = v; },
-    foco: (a, p) => { if (p) alvoFoco[a].set(p[0], p[1], p[2], 1); else alvoFoco[a].w = 0; }, pausar: (v) => { pausado = v; }, calmo: () => { tempoFixo = 3; }, aoQuadro: (cb) => { cbQuadro = cb; },
-    fixar: (x, tm) => { fixo = x; tempoFixo = tm ?? null; }, parar: () => { vivo = false; ro.disconnect(); r.dispose(); },
+    foco: (a, p) => { if (p) alvoFoco[a].set(p[0], p[1], p[2], 1); else alvoFoco[a].w = 0; }, pausar: (v) => { pausado = v; }, calmo: () => { ritmo = 0.45; }, aoQuadro: (cb) => { cbQuadro = cb; },
+    fixar: (x, tm) => { fixo = x; tempoFixo = tm ?? null; }, tamanho: (l, a) => { if (l === larg && a === alt) return; larg = l; alt = a; mudou = true; }, oculto: (v) => { oculta = v; }, parar: () => { vivo = false; r.dispose(); },
   };
 }
 export { folhagem };
+
+const placa = (gl: WebGL2RenderingContext) => { const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); };
 
 /** So no desenvolvimento: tempo real de GPU de cada passe, em ms. */
 function cronometro(gl: WebGL2RenderingContext) {

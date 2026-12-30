@@ -11,7 +11,7 @@ gsap.registerPlugin(ScrollTrigger, SplitText);
 const raiz = document.documentElement;
 const $ = <E extends HTMLElement>(s: string, d: ParentNode = document) => d.querySelector<E>(s)!;
 const $$ = <E extends HTMLElement>(s: string, d: ParentNode = document) => [...d.querySelectorAll<E>(s)];
-const suave = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const suave = raiz.dataset.movimento !== 'completo' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CURVA = 'power3.out';
 let ancoras: [number, number][] = [], T = 0, cena: Controle | null = null, lenis: Lenis | null = null;
 

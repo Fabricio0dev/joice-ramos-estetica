@@ -37,7 +37,7 @@
   },
   "armazenamento": [
     { "nome": "motion", "tipo": "localStorage", "categoria": "necessario", "finalidade": "Lembrar a escolha do botão Reduzir movimento.", "duracao": "Até você limpar os dados do navegador", "origem": "Este site" },
-    { "nome": "nivel-aparelho", "tipo": "sessionStorage", "categoria": "necessario", "finalidade": "Manter a versão leve quando o aparelho não aguenta a cena 3D.", "duracao": "Até fechar a aba", "origem": "Este site" }
+    { "nome": "aparelho-3d", "tipo": "sessionStorage", "categoria": "necessario", "finalidade": "Lembrar a nitidez da cena 3D que funcionou bem neste aparelho.", "duracao": "Até fechar a aba", "origem": "Este site" }
   ],
   "comercioEletronico": false
 }

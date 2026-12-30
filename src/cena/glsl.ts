@@ -1,10 +1,16 @@
 // Trechos de shader compartilhados por todo o site.
 export const RUIDO = /* glsl */ `
+float q2(float x){return x*x;}
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+#ifdef ECO
+uniform highp sampler3D tRuido;
+float ruido(vec3 x){vec3 i=floor(x),f=x-i;return texture(tRuido,(i+f*f*(3.-2.*f)+.5)*.03125).r;}
+#else
 float ruido(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
  mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
+#endif
 float fbm(vec3 p){return ruido(p)*.55+ruido(p*2.03+7.1)*.3+ruido(p*4.1+3.7)*.15;}
 `;
 
