@@ -165,13 +165,30 @@ export function degrauPara(o: Orcamento, i: number, ms: number, alvo: number): n
 
 /**
  * Mantem a fluidez trocando a nitidez, e so ela. Compara a mediana de cada janela (ate 40 quadros ou 0,7 s) com a meta:
- * lento salta direto para o degrau que cabe; folgado sobe um, sem voltar ao degrau que ja falhou.
- * No ultimo degrau, se nem assim passar de 16 quadros por segundo, chama `esgotou`: abaixo dali o filme e mais bonito e mais fluido.
+ * duas janelas lentas seguidas saltam para o degrau que cabe (uma so pode ser a placa preparando algo pela primeira vez).
+ * Se menos pixels nao ajudarem, o limite e outro (processador, ou celular preso em 30 quadros para poupar bateria): devolve a nitidez.
+ * Folgado sobe um degrau; o que falhou so e tentado de novo depois de 8 s sem lentidao.
+ * Sem saida e abaixo de 16 quadros por segundo, chama `esgotou`: dali para baixo o filme e mais bonito e mais fluido.
  */
 export function maestro(o: Orcamento, trocar: (i: number) => void, esgotou: () => void, medir?: (ms: number, i: number) => void): Maestro {
-  const alvo = o.intervalo ? 23 : 17, ruim = Math.max(26, alvo + 6);
-  let i = o.inicio, teto = 0, antes = 0, descartar = 200, folga = 0, arrasto = 0, soma = 0, tempos: number[] = [];
+  const alvo = o.intervalo ? 23 : 17, ruim = Math.max(26, alvo + 6), ultimo = o.degraus.length - 1;
+  let i = o.inicio, teto = 0, antes = 0, descartar = 200, folga = 0, arrasto = 0, avisos = 0, soma = 0, quietoAte = 0, ultimaQueda = 0, tempos: number[] = [];
+  let queda: { i: number; ms: number } | null = null;
   const ir = (n: number) => { i = n; descartar = 200; folga = 0; trocar(i); };
+  const avaliar = (agora: number, m: number) => {
+    if (queda) {
+      const { i: origem, ms: era } = queda; queda = null;
+      if (m > era * 0.9) { quietoAte = agora + 20000; teto = origem; ir(origem); return; }
+    }
+    if (m > ruim) {
+      folga = 0; if (++avisos < 2) return;
+      if (i < ultimo && agora > quietoAte) { avisos = 0; arrasto = 0; teto = i + 1; ultimaQueda = agora; queda = { i, ms: m }; ir(Math.max(i + 1, degrauPara(o, i, m, alvo))); }
+      else if (m > 62 && ++arrasto >= 3) { arrasto = -99; esgotou(); }
+    } else {
+      avisos = 0; arrasto = 0; if (agora - ultimaQueda > 8000) teto = 0;
+      if (m <= alvo + 1.5 && i > teto) { if (++folga >= 5) ir(i - 1); } else folga = 0;
+    }
+  };
   return {
     pausar() { antes = 0; soma = 0; tempos = []; },
     quadro(agora) {
@@ -180,13 +197,7 @@ export function maestro(o: Orcamento, trocar: (i: number) => void, esgotou: () =
       if (descartar > 0) { descartar -= dt; return; }
       tempos.push(dt); soma += dt;
       if (tempos.length < 40 && !(soma > 700 && tempos.length >= 5)) return;
-      const m = tempos.sort((a, b) => a - b)[tempos.length >> 1]; tempos = []; soma = 0; medir?.(m, i);
-      const ultimo = o.degraus.length - 1;
-      if (m > ruim) {
-        folga = 0; teto = Math.max(teto, i + 1);
-        if (i < ultimo) { arrasto = 0; ir(Math.max(i + 1, degrauPara(o, i, m, alvo))); }
-        else if (m > 62 && ++arrasto >= 3) { arrasto = -99; esgotou(); }
-      } else if (m <= alvo + 1.5 && i > teto) { if (++folga >= 5) ir(i - 1); } else folga = 0;
+      const m = tempos.sort((a, b) => a - b)[tempos.length >> 1]; tempos = []; soma = 0; medir?.(m, i); avaliar(agora, m);
     },
   };
 }
